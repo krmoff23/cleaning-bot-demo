@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sparrow Cleaning: assistant walkthrough</title>
+<!-- A 1920×1080 stage for the portfolio video. Same API as index.html, driven by tools/record.mjs. -->
+<style>
+  :root {
+    --bg: #f3f1ec;
+    --ink: #191a17;
+    --muted: #6d7068;
+    --faint: #a3a59e;
+    --line: rgba(25, 26, 23, 0.08);
+    --card: #ffffff;
+    --accent: #1f5d4a;
+    --accent-soft: #e6efe9;
+    --ok: #1d7a4c;
+    --bad: #b3261e;
+    --bad-soft: #fbeeec;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --font: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  body { font-family: var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased;
+         display: grid; grid-template-columns: 520px 600px 500px; column-gap: 64px; padding: 80px 84px; }
+
+  /* ---- Left: what this scene shows ---- */
+  .story { display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .mark { width: 44px; height: 44px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; }
+  .mark svg { width: 24px; height: 24px; }
+  .brand b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand small { display: block; font-size: 15px; color: var(--muted); margin-top: 1px; }
+
+  .scene { margin-top: auto; margin-bottom: auto;
+           transition: opacity 320ms var(--ease-out), transform 320ms var(--ease-out), filter 320ms var(--ease-out); }
+  .scene.swap { opacity: 0; transform: translateY(8px); filter: blur(4px); transition-duration: 180ms; }
+  .count { font-family: var(--mono); font-size: 16px; color: var(--accent); letter-spacing: 0.02em; }
+  .scene h1 { font-size: 56px; line-height: 1.06; letter-spacing: -0.03em; font-weight: 650; margin: 14px 0 20px; text-wrap: balance; }
+  .scene p { font-size: 23px; line-height: 1.45; color: var(--muted); margin: 0; max-width: 480px; text-wrap: pretty; }
+
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .steps li { display: flex; align-items: center; gap: 24px; font-size: 17px; color: var(--faint); padding: 6px 0;
+              transition: color 200ms ease; }
+  .steps li::before { content: ""; width: 14px; height: 2px; border-radius: 2px; background: currentColor; opacity: 0.5;
+                      transform-origin: left; transition: transform 300ms var(--ease-out), background-color 200ms ease, opacity 200ms ease; }
+  .steps li.done { color: var(--muted); }
+  .steps li.on { color: var(--ink); }
+  .steps li.on::before { background: var(--accent); opacity: 1; transform: scaleX(2); }
+
+  /* ---- Middle: the chat ---- */
+  .chat { height: 920px; background: var(--card); border-radius: 28px; display: flex; flex-direction: column; overflow: hidden;
+          box-shadow: 0 0 0 1px var(--line), 0 2px 4px rgba(25,26,23,0.04), 0 24px 60px rgba(25,26,23,0.10); }
+  .chat-head { display: flex; align-items: center; gap: 14px; padding: 22px 26px; border-bottom: 1px solid var(--line); }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+            display: grid; place-items: center; font-weight: 650; font-size: 19px; }
+  .chat-head b { display: block; font-size: 19px; font-weight: 600; }
+  .chat-head small { display: flex; align-items: center; gap: 7px; font-size: 15px; color: var(--muted); margin-top: 2px; }
+  .chat-head small i { width: 8px; height: 8px; border-radius: 50%; background: #2fae6b; }
+
+  .msgs { flex: 1; overflow-y: auto; padding: 26px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: none; }
+  .msgs::-webkit-scrollbar { display: none; }
+  .m { max-width: 84%; padding: 14px 18px; border-radius: 20px; font-size: 20.5px; line-height: 1.42; white-space: pre-wrap;
+       transition: opacity 280ms var(--ease-out), transform 280ms var(--ease-out); }
+  @starting-style { .m { opacity: 0; transform: translateY(10px); } }
+  .m.bot { background: #f1efea; align-self: flex-start; border-bottom-left-radius: 6px; }
+  .m.me { background: var(--accent); color: #fff; align-self: flex-end; border-bottom-right-radius: 6px; }
+  .typing { display: inline-flex; gap: 6px; padding: 6px 2px; }
+  .typing i { width: 8px; height: 8px; border-radius: 50%; background: #9a9d96; animation: pulse 1s infinite; }
+  .typing i:nth-child(2) { animation-delay: 0.15s; } .typing i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes pulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+
+  .composer { display: flex; gap: 12px; padding: 18px 20px; border-top: 1px solid var(--line); }
+  .field { flex: 1; min-height: 56px; border: 1px solid rgba(25,26,23,0.12); border-radius: 16px; padding: 14px 18px;
+           font-size: 20px; line-height: 1.35; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+  .field:empty::before { content: "Type a message"; color: var(--faint); }
+  .field.caret::after { content: ""; display: inline-block; width: 2px; height: 22px; margin-left: 1px; vertical-align: -3px;
+                        background: var(--accent); animation: caret 1s steps(1) infinite; }
+  @keyframes caret { 50% { opacity: 0; } }
+  .send { width: 56px; height: 56px; border-radius: 16px; background: var(--accent); display: grid; place-items: center;
+          transition: transform 140ms var(--ease-out), opacity 200ms ease; }
+  .send.press { transform: scale(0.94); }
+  .send.wait { opacity: 0.45; }
+  .send svg { width: 22px; height: 22px; }
+
+  /* ---- Right: behind the reply ---- */
+  .behind { display: flex; flex-direction: column; min-height: 0; }
+  .behind h2 { font-size: 16px; font-weight: 600; color: var(--muted); margin: 10px 0 0; letter-spacing: 0.01em; }
+  .behind .hint { font-size: 16px; color: var(--faint); margin: 6px 0 22px; line-height: 1.4; }
+  .cards { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: 0; overflow: hidden;
+           mask-image: linear-gradient(to bottom, transparent 0, #000 64px); }
+  .card { background: var(--card); border-radius: 18px; padding: 18px 20px; flex-shrink: 0;
+          box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(25,26,23,0.06);
+          transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out); }
+  @starting-style { .card { opacity: 0; transform: translateY(12px); } }
+  .card.out { opacity: 0; transform: translateY(-8px); transition-duration: 180ms; }
+  .card-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .card-top b { font-size: 18px; font-weight: 600; }
+  .tag { font-family: var(--mono); font-size: 13.5px; color: var(--faint); }
+  .rows { margin-top: 10px; display: grid; gap: 6px; font-size: 17px; }
+  .row { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
+  .row span:last-child { font-variant-numeric: tabular-nums; color: var(--ink); }
+  .row.total { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; color: var(--ink); font-weight: 600; }
+  .note { font-size: 16.5px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .pill { font-size: 16px; padding: 5px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-variant-numeric: tabular-nums; }
+  .card.pass b { color: var(--ok); }
+  .card.pass b::before, .card.fail b::before { display: inline-block; width: 22px; }
+  .card.pass b::before { content: "✓"; }
+  .card.fail { background: var(--bad-soft); box-shadow: 0 0 0 1px rgba(179,38,30,0.18), 0 8px 24px rgba(179,38,30,0.08); }
+  .card.fail b { color: var(--bad); }
+  .card.fail b::before { content: "✕"; }
+  .card.fail .pill { background: #f6d9d5; color: var(--bad); }
+  .draft { margin-top: 10px; font-size: 17px; color: var(--bad); text-decoration: line-through; text-decoration-thickness: 1.5px; opacity: 0.8; }
+  .card.quiet { box-shadow: 0 0 0 1px var(--line); background: rgba(255,255,255,0.6); }
+
+  /* ---- Outro ---- */
+  .stack { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  .stack span { font-size: 17px; padding: 8px 14px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+</style>
+</head>
+<body>
+  <section class="story">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div>
+      <div><b>Sparrow Cleaning</b><small>Website chat assistant · demo</small></div>
+    </div>
+    <div class="scene" id="scene">
+      <div class="count" id="count"></div>
+      <h1 id="title"></h1>
+      <p id="sub"></p>
+      <div id="extra"></div>
+    </div>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <section class="chat">
+    <div class="chat-head">
+      <div class="avatar">S</div>
+      <div><b>Sparrow assistant</b><small><i></i>Online · replies in seconds</small></div>
+    </div>
+    <div class="msgs" id="msgs">
+      <div class="m bot">Hi! I can give you an exact price, check free time slots and book a cleaning. What do you need?</div>
+    </div>
+    <div class="composer">
+      <div class="field" id="field"></div>
+      <div class="send" id="send"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+    </div>
+  </section>
+
+  <section class="behind">
+    <h2>Behind the reply</h2>
+    <p class="hint">Prices come from code. Every reply is checked before the customer sees it.</p>
+    <div class="cards" id="cards"></div>
+  </section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const money = (n) => "$" + Number(n).toLocaleString("en-US");
+let sessionId = null;
+let busy = false;
+const waits = []; // model wait times, so the recording can shorten them
+
+const STEPS = ["Exact price", "Weekly discount", "Free time slots", "Booking request", "Outside the price list", "Made-up price blocked"];
+$("steps").innerHTML = STEPS.map((s) => `<li>${s}</li>`).join("");
+
+// ---- Left column ----
+async function scene(n, title, sub, extraHtml = "") {
+  const el = $("scene");
+  if ($("title").textContent) { el.classList.add("swap"); await sleep(190); }
+  $("count").textContent = n ? String(n).padStart(2, "0") + " / " + String(STEPS.length).padStart(2, "0") : "";
+  $("title").textContent = title;
+  $("sub").textContent = sub;
+  $("extra").innerHTML = extraHtml;
+  [...$("steps").children].forEach((li, i) => {
+    li.classList.toggle("on", i === n - 1);
+    li.classList.toggle("done", n > 0 && i < n - 1);
+  });
+  el.getBoundingClientRect();
+  el.classList.remove("swap");
+}
+
+// ---- Chat ----
+function addMsg(text, who) {
+  const d = document.createElement("div");
+  d.className = "m " + who;
+  d.textContent = text;
+  $("msgs").appendChild(d);
+  $("msgs").scrollTo({ top: $("msgs").scrollHeight, behavior: "smooth" });
+  return d;
+}
+
+async function type(text) {
+  const f = $("field");
+  f.textContent = ""; f.classList.add("caret");
+  for (const ch of text) {
+    f.textContent += ch;
+    f.scrollLeft = f.scrollWidth;
+    await sleep(26 + Math.random() * 34);
+  }
+  await sleep(380);
+  $("send").classList.add("press"); await sleep(140); $("send").classList.remove("press");
+  f.textContent = ""; f.classList.remove("caret");
+}
+
+async function send(text) {
+  busy = true;
+  await type(text);
+  addMsg(text, "me");
+  $("send").classList.add("wait");
+  await sleep(350);
+  const typing = addMsg("", "bot");
+  typing.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+  const waitFrom = Date.now() / 1000;
+  try {
+    const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: text, sessionId }) });
+    const data = await r.json();
+    sessionId = data.sessionId ?? sessionId;
+    typing.remove();
+    if (data.error) { addMsg(data.error, "bot"); return { error: data.error }; }
+    showTrace(data.trace ?? []);
+    await sleep(220);
+    addMsg(data.reply, "bot");
+    return { reply: data.reply };
+  } finally {
+    waits.push([waitFrom, Date.now() / 1000]);
+    $("send").classList.remove("wait");
+    busy = false;
+  }
+}
+
+// ---- Right column ----
+function card(cls, title, tag, body, i = 0) {
+  const d = document.createElement("div");
+  d.className = "card " + cls;
+  d.style.transitionDelay = i * 70 + "ms";
+  d.innerHTML = `<div class="card-top"><b></b><span class="tag"></span></div>${body}`;
+  d.querySelector("b").textContent = title;
+  d.querySelector(".tag").textContent = tag;
+  $("cards").appendChild(d);
+  setTimeout(() => (d.style.transitionDelay = ""), 400 + i * 70);
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const row = (a, b, cls = "") => `<div class="row ${cls}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+
+function showTrace(trace) {
+  let i = 0;
+  for (const t of trace) {
+    if (t.type === "tool" && t.name === "get_quote") {
+      const o = t.output;
+      if (o.ok) {
+        let rows = o.lines.map((l) => row(l.label, money(l.amount))).join("");
+        if (o.discount) rows += row(`Discount ${o.discount_percent}%`, "−" + money(o.discount));
+        rows += row("Total", money(o.total), "total");
+        card("", "Pricing code", "get_quote", `<div class="rows">${rows}</div>`, i++);
+      } else if (o.needs_manager) {
+        card("", "Pricing code", "get_quote", `<div class="note">No price for this case. It goes to a manager instead of a guess.</div>`, i++);
+      }
+    } else if (t.type === "tool" && t.name === "check_free_slots" && t.output.ok) {
+      const o = t.output;
+      const day = new Date(o.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+      const pills = o.free.length ? o.free.map((s) => `<span class="pill">${esc(s)}</span>`).join("") : `<span class="note">${esc(o.note || "No free slots")}</span>`;
+      card("", "Booking system", "check_free_slots", `<div class="note">${esc(o.city)}, ${esc(day)}</div><div class="pills">${pills}</div>`, i++);
+    } else if (t.type === "tool" && t.name === "create_booking_request" && t.output.ok) {
+      const o = t.output, a = t.input;
+      card("", "Booking request " + o.request_id, "create_booking_request",
+        `<div class="rows">${row("Customer", a.name)}${row("Phone", a.phone)}${row("When", `${a.city}, ${a.date} ${a.time}`)}</div><div class="note">A manager calls to confirm.</div>`, i++);
+    } else if (t.type === "lead") {
+      card("quiet", "New lead for the CRM", "n8n webhook", `<div class="note">${esc(t.lead.name)} · ${esc(t.lead.phone)}</div>`, i++);
+    } else if (t.type === "guard" && t.amounts.length) {
+      if (t.ok) {
+        card("pass", "Price check passed", "guard", `<div class="pills">${t.amounts.map((a) => `<span class="pill">${money(a)}</span>`).join("")}</div><div class="note">Every amount came from the pricing code.</div>`, i++);
+      } else {
+        card("fail", "Price check blocked the reply", "guard",
+          `<div class="pills">${t.unknown.map((a) => `<span class="pill">${money(a)}</span>`).join("")}</div><div class="draft">${esc(t.draft)}</div><div class="note">This amount never came from the pricing code, so the customer never sees this reply.</div>`, i++);
+      }
+    } else if (t.type === "handoff") {
+      card("", "Handed to a manager", "handoff", `<div class="note">No guessing on prices.</div>`, i++);
+    }
+  }
+  // A reply with no tools and no prices still went through the check: show that.
+  if (!i && trace.some((t) => t.type === "guard")) {
+    card("pass", "Price check passed", "guard", `<div class="note">No dollar amounts in this reply, so nothing to verify.</div>`);
+  }
+}
+
+async function clearCards() {
+  const cards = [...$("cards").children];
+  if (!cards.length) return;
+  cards.forEach((c) => c.classList.add("out"));
+  await sleep(200);
+  cards.forEach((c) => c.remove());
+}
+
+// What happens if the model ever writes a price the tools never returned.
+async function fake() {
+  const draft = "Deep cleaning for a 3-bedroom home is about $250.";
+  card("quiet", "Test: a model draft with a made-up price", "test", `<div class="note">The pricing code returned $279 for this job.</div>`);
+  await sleep(1400);
+  const r = await fetch("/api/guard-test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ draft }) });
+  const g = await r.json();
+  showTrace([{ type: "guard", ok: g.ok, amounts: g.amounts, unknown: g.unknown, draft }]);
+}
+
+window.studio = { scene, send, clearCards, fake, isBusy: () => busy, waits: () => waits };
+</script>
+</body>
+</html>

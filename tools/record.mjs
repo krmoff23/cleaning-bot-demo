@@ -1,8 +1,8 @@
-// Records the demo video from the running app (real model, real tool calls).
+// Records the portfolio video from public/video.html (real model, real tool calls).
 // Usage: node tools/record.mjs [chromePath]
 // Needs the server running on http://localhost:3000 with API access.
-// Output: recording/demo.mp4 (silent, with captions) and recording/timeline.json
-// (when each caption appears, to record a voice-over against).
+// Output: recording/demo.mp4 (silent) and recording/timeline.json
+// (when each scene starts, to record a voice-over against).
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const OUT = `${ROOT}recording`;
 const FRAMES = `${OUT}/frames`;
 const CHROME = process.argv[2] || "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const URL_ = process.env.DEMO_URL || "http://localhost:3000";
+const URL_ = process.env.DEMO_URL || "http://localhost:3000/video.html";
 const W = 1920, H = 1080, PORT = 9341;
 
 rmSync(FRAMES, { recursive: true, force: true });
@@ -58,142 +58,78 @@ await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceSc
 await send("Page.navigate", { url: URL_ });
 await sleep(1500);
 
-// Caption card and camera, added only for the recording.
-// The camera scales <body>; the caption lives outside <body>, so it never zooms.
-await js(`(() => {
-  const s = document.createElement("style");
-  s.textContent = \`
-    .toggle { display: none !important; }
-    html, body { height: 100%; overflow: hidden; }
-    body { transform-origin: 0 0; transition: transform 1100ms cubic-bezier(0.65,0,0.35,1); }
-    #cap { position: fixed; left: 48px; bottom: 48px; max-width: 540px; padding: 20px 24px; border-radius: 16px;
-           background: rgba(255,255,255,0.94); box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 12px 32px rgba(0,0,0,0.12);
-           font: 600 30px/1.25 ui-sans-serif, "Segoe UI", sans-serif; letter-spacing: -0.01em; color: #1d1f1c; z-index: 10;
-           transition: opacity 220ms cubic-bezier(0.23,1,0.32,1), transform 220ms cubic-bezier(0.23,1,0.32,1); }
-    #cap.hide { opacity: 0; transform: translateY(6px); }
-    #cap small { display: block; font-weight: 400; font-size: 20px; line-height: 1.35; color: #5f635c; margin-top: 8px; }\`;
-  document.head.appendChild(s);
-  const d = document.createElement("div"); d.id = "cap"; d.className = "hide"; document.documentElement.appendChild(d);
-
-  // Camera: frame an element (or its lower part) and keep the frame inside the page.
-  let cur = { s: 1, x: 0, y: 0 };
-  window.cam = (sel, opts = {}) => {
-    const W = innerWidth, H = innerHeight, b = document.body;
-    if (!sel) { cur = { s: 1, x: 0, y: 0 }; b.style.transform = ""; return; }
-    const el = document.querySelector(sel);
-    let r = el.getBoundingClientRect();
-    if (opts.last) {
-      const kids = [...el.children].slice(-opts.last).map((k) => k.getBoundingClientRect());
-      const L = Math.min(...kids.map((k) => k.left)), T = Math.min(...kids.map((k) => k.top));
-      r = { left: L, top: T, width: Math.max(...kids.map((k) => k.right)) - L, height: Math.max(...kids.map((k) => k.bottom)) - T };
-    }
-    // Undo the current transform to get page coordinates.
-    let x0 = (r.left - cur.x) / cur.s, y0 = (r.top - cur.y) / cur.s, w = r.width / cur.s, h = r.height / cur.s;
-    if (opts.bottom) { y0 += h - opts.bottom; h = opts.bottom; }
-    const pad = opts.pad ?? 36;
-    const sc = Math.min(W / (w + pad * 2), H / (h + pad * 2), opts.max ?? 1.8);
-    let tx = W / 2 - sc * (x0 + w / 2), ty = H / 2 - sc * (y0 + h / 2);
-    tx = Math.min(0, Math.max(W - sc * W, tx));
-    ty = Math.min(0, Math.max(H - sc * H, ty));
-    cur = { s: sc, x: tx, y: ty };
-    b.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + sc + ")";
-  };
-  window.caption = (t, sub) => new Promise((res) => {
-    d.classList.add("hide");
-    setTimeout(() => { d.innerHTML = ""; d.append(t); if (sub) { const s = document.createElement("small"); s.textContent = sub; d.append(s); } d.classList.remove("hide"); res(); }, 230);
-  });
-})()`);
-
-await send("Page.startScreencast", { format: "jpeg", quality: 90, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
+await send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
 const t0 = Date.now();
 const timeline = [];
-// Waits for the model: each one is squeezed to at most MAX_WAIT seconds in the video.
-const busy = [];
-const MAX_WAIT = 2;
+// Model waits are squeezed to at most MAX_WAIT seconds in the video.
+const MAX_WAIT = 1.6;
 
-async function caption(text, sub = "") {
-  timeline.push({ abs: Date.now() / 1000, text, sub });
-  await js(`caption(${JSON.stringify(text)}, ${JSON.stringify(sub)})`);
+async function scene(n, title, sub, extra = "") {
+  timeline.push({ abs: Date.now() / 1000, text: title, sub });
+  await js(`studio.scene(${n}, ${JSON.stringify(title)}, ${JSON.stringify(sub)}, ${JSON.stringify(extra)})`);
 }
-
-async function typeAndSend(text) {
-  await js(`(() => { const i = document.getElementById("input"); i.value = ""; i.focus(); })()`);
-  for (const ch of text) {
-    await js(`(() => { const i = document.getElementById("input"); i.value += ${JSON.stringify(ch)}; })()`);
-    await sleep(28 + Math.random() * 30);
-  }
-  await sleep(350);
-  await js(`document.getElementById("form").requestSubmit()`);
-  await sleep(300);
-  const busyFrom = Date.now() / 1000;
-  for (let i = 0; i < 240 && (await js("demo.isBusy()")); i++) await sleep(250);
-  busy.push([busyFrom, Date.now() / 1000]);
-  const reply = await js(`[...document.querySelectorAll(".m.bot")].at(-1).textContent`);
-  if (/unavailable/i.test(reply)) { chrome.kill(); throw new Error("bot returned an error, record again"); }
-  return reply;
+async function say(text) {
+  const r = await js(`studio.send(${JSON.stringify(text)})`);
+  if (r?.error) { chrome.kill(); throw new Error("bot returned an error, record again"); }
+  return r.reply;
 }
+const clear = () => js("studio.clearCards()");
 
 const tomorrow = new Date(Date.now() + 86400000);
 const day = tomorrow.getDay() === 0 ? "on Monday" : "tomorrow";
 
-// Camera shots: the chat while the customer types and the bot answers,
-// then the lower part of the "inside" panel, where the newest tool calls are.
-const CHAT = () => js(`cam("#chat")`);
-const INSIDE = () => js(`cam("#log", { last: 2, max: 1.9, pad: 48 })`);
-const WIDE = () => js(`cam()`);
+await sleep(600);
+await scene(0, "A chat assistant for a cleaning company",
+  "It quotes exact prices, finds free time and books cleanings. Here is a real conversation.");
+await sleep(3400);
 
-async function scene(title, sub, text, insideHold = 3200) {
-  await caption(title, sub);
-  await CHAT();
-  await sleep(1200);
-  const r = await typeAndSend(text);
-  await sleep(2600);
-  await INSIDE();
-  await sleep(insideHold);
-  return r;
-}
-
-await sleep(800);
-await caption("Website chat for a cleaning company", "Answers from the FAQ and price list, checks free slots, books, sends leads to n8n.");
-await sleep(2600);
-await js("demo.openChat()");
-await sleep(900);
-await js("demo.setInside(true)");
-await caption("Dark panel: what happens inside", "Every price is calculated by code. The model only repeats it.");
-await sleep(2800);
-
-await scene("1. A price question", "",
-  "How much is a deep clean for a 3-bedroom, 2 bathrooms? And the oven too.");
-
-await scene("2. Follow-up: weekly discount", "The discount is computed by the same pricing function.",
-  "What if I book it weekly?");
-
-await scene("3. Free slots from the booking system", "In production this is a call to their PHP booking API.",
-  `Any free time ${day} in Denver?`, 2600);
-
-await caption("4. Booking request + lead to n8n", "n8n then adds the contact to HubSpot, notifies a manager, sends a follow-up email.");
-await CHAT();
+await scene(1, "An exact price, not a guess", "The model has no price list. It calls the pricing code and repeats the result.");
 await sleep(1200);
-let r = await typeAndSend("The earliest one works. I'm Anna Lee, 512-555-0143. Deep clean as above.");
-if (!/REQ-\d+/.test(r)) {
-  await sleep(2200);
-  r = await typeAndSend("Yes, please book it.");
-}
-await sleep(2600);
-await INSIDE();
-await sleep(3600);
+await say("How much is a deep clean for a 3-bedroom, 2 bathrooms? And the oven too.");
+await sleep(4200);
 
-await scene("5. Something the price list doesn't cover", "No guessing: it goes to a manager.",
-  "And how much for a 6-bedroom house?", 2400);
-
-await caption("6. If the model ever invents a price", "The check compares every $ amount with what the tools returned. A wrong number never reaches the customer.");
-await js("demo.fake()");
-await sleep(5500);
-
-await WIDE();
-await caption("Covered by tests", "Pricing and the price check run as unit tests on every change.");
+await clear();
+await scene(2, "Discounts come from the same code", "A weekly plan is recalculated, not estimated.");
+await sleep(1000);
+await say("What if I book it weekly?");
 await sleep(3800);
 
+await clear();
+await scene(3, "Real free time slots", "The assistant asks the booking system. In production this is the company's own booking API.");
+await sleep(1000);
+await say(`Any free time ${day} in Denver?`);
+await sleep(3600);
+
+await clear();
+await scene(4, "A booking request in one message", "The request goes to the booking system, and the lead goes to the CRM through n8n.");
+await sleep(1000);
+let r = await say("The earliest one works. I'm Anna Lee, 512-555-0143. Deep clean as above, one time.");
+if (!/REQ-\d+/.test(r)) {
+  await sleep(1800);
+  r = await say("Yes, please book it.");
+}
+await sleep(4200);
+
+await clear();
+await scene(5, "No rule, no guess", "Prices cover homes up to 4 bedrooms. For a bigger house the assistant hands the quote to a manager.");
+await sleep(1000);
+await say("And how much for a 6-bedroom house?");
+await sleep(3800);
+
+await clear();
+await scene(6, "A made-up price never reaches the customer",
+  "Every dollar amount in a reply is compared with what the code returned. If one does not match, the reply is blocked.");
+await sleep(1400);
+await js("studio.fake()");
+await sleep(5600);
+
+await clear();
+await scene(0, "Built with Node.js and the Claude API",
+  "Tool use for prices and booking, a price check on every reply, unit tests for both.",
+  `<div class="stack"><span>Node.js</span><span>Express</span><span>Claude API</span><span>Tool use</span><span>n8n webhook</span><span>Unit tests</span></div>`);
+await sleep(4200);
+
+const busy = await js("studio.waits()");
 const tEnd = Date.now() / 1000;
 await send("Page.stopScreencast");
 await sleep(300);
