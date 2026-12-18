@@ -1,0 +1,33 @@
+{
+  "currency": "USD",
+  "updated": "2026-12-01",
+  "services": {
+    "standard": {
+      "name": "Standard cleaning",
+      "description": "Dusting, vacuuming, mopping, kitchen and bathroom surfaces.",
+      "by_bedrooms": { "studio": 89, "1": 109, "2": 139, "3": 169, "4": 199 }
+    },
+    "deep": {
+      "name": "Deep cleaning",
+      "description": "Everything in standard plus baseboards, inside cabinets, limescale, behind appliances.",
+      "by_bedrooms": { "studio": 159, "1": 189, "2": 229, "3": 279, "4": 329 }
+    },
+    "move_out": {
+      "name": "Move-out cleaning",
+      "description": "Deep cleaning of an empty home, inside all cabinets and appliances.",
+      "by_bedrooms": { "studio": 199, "1": 229, "2": 279, "3": 339, "4": 399 }
+    }
+  },
+  "addons": {
+    "oven": { "name": "Inside oven", "price": 35 },
+    "fridge": { "name": "Inside fridge", "price": 30 },
+    "windows": { "name": "Interior windows (up to 10)", "price": 45 },
+    "laundry": { "name": "Laundry, one load", "price": 20 }
+  },
+  "rules": {
+    "bathroom_extra": { "description": "Each bathroom beyond the first", "price": 20 },
+    "weekly_discount_percent": 15,
+    "biweekly_discount_percent": 10,
+    "over_4_bedrooms": "Price on request: a manager gives a quote after a short call."
+  }
+}
